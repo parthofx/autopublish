@@ -1,0 +1,159 @@
+{
+  "name": "AutoPublish - Human-Gated AI Editorial Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "1. Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [160, 240]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{$env.AUTOPUBLISH_BASE_URL}}/api/topics",
+        "authentication": "genericCredentialType",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$env.WEBHOOK_API_TOKEN}}"
+            }
+          ]
+        }
+      },
+      "id": "collect-topics",
+      "name": "2. Collect Content Topics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [380, 240]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.AUTOPUBLISH_BASE_URL}}/api/generate",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$env.WEBHOOK_API_TOKEN}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"topic\": \"{{$json.nextTopic}}\",\n  \"categorySlug\": \"{{$json.categorySlug}}\",\n  \"targetStatus\": \"pending_review\"\n}"
+      },
+      "id": "generate-article",
+      "name": "3. Generate Article via AI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [600, 240]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.article.title}}",
+              "operation": "isNotEmpty"
+            },
+            {
+              "value1": "={{$json.article.content}}",
+              "operation": "isNotEmpty"
+            }
+          ]
+        }
+      },
+      "id": "validate-ai-response",
+      "name": "4. Validate AI Response",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [820, 240]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.AUTOPUBLISH_BASE_URL}}/api/webhook",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$env.WEBHOOK_API_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"event\": \"article_queued_for_review\",\n  \"articleId\": \"{{$json.article.id}}\",\n  \"title\": \"{{$json.article.title}}\"\n}"
+      },
+      "id": "save-pending-review",
+      "name": "5. Confirm Pending Review in Backend",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1060, 160]
+    },
+    {
+      "parameters": {
+        "chatId": "={{$env.TELEGRAM_CHAT_ID}}",
+        "text": "=AutoPublish Review Required:\nTitle: {{$json.article.title}}\nStatus: pending_review\nApprove in Admin Console before publishing."
+      },
+      "id": "notify-telegram",
+      "name": "6. Notify Admin via Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1300, 160]
+    },
+    {
+      "parameters": {
+        "chatId": "={{$env.TELEGRAM_CHAT_ID}}",
+        "text": "=AutoPublish Validation Alert:\nAn AI draft failed validation checks and was quarantined as a draft."
+      },
+      "id": "notify-validation-error",
+      "name": "Log & Alert Invalid Draft",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1060, 340]
+    }
+  ],
+  "connections": {
+    "1. Schedule Trigger": {
+      "main": [[{ "node": "2. Collect Content Topics", "type": "main", "index": 0 }]]
+    },
+    "2. Collect Content Topics": {
+      "main": [[{ "node": "3. Generate Article via AI", "type": "main", "index": 0 }]]
+    },
+    "3. Generate Article via AI": {
+      "main": [[{ "node": "4. Validate AI Response", "type": "main", "index": 0 }]]
+    },
+    "4. Validate AI Response": {
+      "main": [
+        [{ "node": "5. Confirm Pending Review in Backend", "type": "main", "index": 0 }],
+        [{ "node": "Log & Alert Invalid Draft", "type": "main", "index": 0 }]
+      ]
+    },
+    "5. Confirm Pending Review in Backend": {
+      "main": [[{ "node": "6. Notify Admin via Telegram", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

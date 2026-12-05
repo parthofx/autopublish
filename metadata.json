@@ -1,0 +1,6 @@
+{
+  "name": "AutoPublish",
+  "description": "Automated editorial content publishing platform with AI drafting, human review gates, SEO automation, analytics, and ad placement management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
